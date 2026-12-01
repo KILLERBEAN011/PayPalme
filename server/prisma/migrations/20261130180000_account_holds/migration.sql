@@ -1,0 +1,4 @@
+ALTER TABLE "User"
+ADD COLUMN "onHold" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "holdMessage" TEXT,
+ADD COLUMN "holdUpdatedAt" TIMESTAMP(3);

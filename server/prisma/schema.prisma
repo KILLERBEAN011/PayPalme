@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum TransactionType {
+  TRANSFER
+  TOP_UP
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  name          String
+  profileImage  String?       @db.Text
+  phone         String        @default("")
+  address       String        @default("")
+  password      String
+  role          UserRole      @default(USER)
+  onHold        Boolean       @default(false)
+  holdMessage   String?
+  holdUpdatedAt DateTime?
+  createdAt     DateTime      @default(now())
+  wallet        Wallet?
+  sent          Transaction[] @relation("Sender")
+  received      Transaction[] @relation("Receiver")
+}
+
+model Wallet {
+  id                  String  @id @default(cuid())
+  userId              String  @unique
+  user                User    @relation(fields: [userId], references: [id])
+  balance             Int     @default(0) // stored in cents/kobo to avoid decimal bugs
+  currency            String  @default("USD")
+  adminFundingGranted Boolean @default(false)
+}
+
+model Transaction {
+  id         String          @id @default(cuid())
+  senderId   String
+  receiverId String
+  sender     User            @relation("Sender", fields: [senderId], references: [id])
+  receiver   User            @relation("Receiver", fields: [receiverId], references: [id])
+  amount     Int
+  currency   String          @default("USD")
+  type       TransactionType @default(TRANSFER)
+  note       String?
+  status     String          @default("COMPLETED")
+  createdAt  DateTime        @default(now())
+}

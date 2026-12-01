@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #0f2167;
+  --color-pale: #d4e6fa;
+  --color-link: #2c6fc4;
+  --color-cream: #f4f2ec;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-cream);
+  color: #111827;
+}
