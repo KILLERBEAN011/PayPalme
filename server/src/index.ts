@@ -13,6 +13,7 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(helmet());
 app.use(
