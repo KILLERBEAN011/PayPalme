@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import CryptoDepositAdmin from "@/components/CryptoDepositAdmin";
 import { ApiError, apiRequest } from "@/lib/api";
 import { formatMoney, parseMoneyToMinorUnits } from "@/lib/format";
 
@@ -291,6 +292,8 @@ export default function AdminPage() {
           {error}
         </p>
       )}
+
+      <CryptoDepositAdmin />
     </div>
   );
 }

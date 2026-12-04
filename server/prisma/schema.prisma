@@ -15,24 +15,33 @@ enum UserRole {
 enum TransactionType {
   TRANSFER
   TOP_UP
+  CRYPTO_DEPOSIT
+}
+
+enum CryptoDepositStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
 }
 
 model User {
-  id            String        @id @default(cuid())
-  email         String        @unique
-  name          String
-  profileImage  String?       @db.Text
-  phone         String        @default("")
-  address       String        @default("")
-  password      String
-  role          UserRole      @default(USER)
-  onHold        Boolean       @default(false)
-  holdMessage   String?
-  holdUpdatedAt DateTime?
-  createdAt     DateTime      @default(now())
-  wallet        Wallet?
-  sent          Transaction[] @relation("Sender")
-  received      Transaction[] @relation("Receiver")
+  id                     String          @id @default(cuid())
+  email                  String          @unique
+  name                   String
+  profileImage           String?         @db.Text
+  phone                  String          @default("")
+  address                String          @default("")
+  password               String
+  role                   UserRole        @default(USER)
+  onHold                 Boolean         @default(false)
+  holdMessage            String?
+  holdUpdatedAt          DateTime?
+  createdAt              DateTime        @default(now())
+  wallet                 Wallet?
+  sent                   Transaction[]   @relation("Sender")
+  received               Transaction[]   @relation("Receiver")
+  cryptoDeposits         CryptoDeposit[]
+  reviewedCryptoDeposits CryptoDeposit[] @relation("CryptoDepositReviewer")
 }
 
 model Wallet {
@@ -56,4 +65,37 @@ model Transaction {
   note       String?
   status     String          @default("COMPLETED")
   createdAt  DateTime        @default(now())
+}
+
+model CryptoDepositAddress {
+  id        String   @id @default(cuid())
+  asset     String   @db.VarChar(12)
+  network   String   @db.VarChar(80)
+  address   String   @db.VarChar(250)
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([asset, network])
+}
+
+model CryptoDeposit {
+  id               String              @id @default(cuid())
+  userId           String
+  user             User                @relation(fields: [userId], references: [id])
+  asset            String              @db.VarChar(12)
+  network          String              @db.VarChar(80)
+  depositAddress   String              @db.VarChar(250)
+  amount           String              @db.VarChar(50)
+  transactionHash  String              @db.VarChar(200)
+  status           CryptoDepositStatus @default(PENDING)
+  creditedAmount   Int?
+  creditedCurrency String?             @db.VarChar(3)
+  reviewedById     String?
+  reviewedBy       User?               @relation("CryptoDepositReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  createdAt        DateTime            @default(now())
+  reviewedAt       DateTime?
+
+  @@unique([network, transactionHash])
+  @@index([userId, createdAt])
 }

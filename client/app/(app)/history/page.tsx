@@ -9,7 +9,7 @@ type Transaction = {
   id: string;
   amount: number;
   currency: string;
-  type: "TRANSFER" | "TOP_UP";
+  type: "TRANSFER" | "TOP_UP" | "CRYPTO_DEPOSIT";
   note: string | null;
   status: string;
   createdAt: string;
@@ -75,7 +75,8 @@ export default function HistoryPage() {
       <ul className="space-y-3">
         {transactions.map((transaction) => {
           const topUp = transaction.type === "TOP_UP";
-          const sent = !topUp && transaction.senderId === user.id;
+          const cryptoDeposit = transaction.type === "CRYPTO_DEPOSIT";
+          const sent = !topUp && !cryptoDeposit && transaction.senderId === user.id;
           const otherParty = sent ? transaction.receiver : transaction.sender;
           return (
             <li
@@ -86,9 +87,11 @@ export default function HistoryPage() {
                 <p className="font-semibold">
                   {topUp
                     ? "Admin demo wallet top-up"
-                    : `${sent ? "Sent to" : "Received from"} ${otherParty.name}`}
+                    : cryptoDeposit
+                      ? "Crypto deposit confirmed"
+                      : `${sent ? "Sent to" : "Received from"} ${otherParty.name}`}
                 </p>
-                {!topUp && (
+                {!topUp && !cryptoDeposit && (
                   <p className="truncate text-sm text-gray-500">
                     {otherParty.email}
                   </p>

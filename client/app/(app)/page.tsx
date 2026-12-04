@@ -9,6 +9,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Coins,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -91,7 +92,7 @@ export default function HomePage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pale text-navy">
             <Landmark size={22} />
           </div>
-          <p className="mt-4 text-sm text-gray-500"> balance</p>
+          <p className="mt-4 text-sm text-gray-500">PayPal balance</p>
           <p className="mt-1 whitespace-nowrap text-xl font-bold tracking-tight">
             {formatMoney(balance / 100, currency)}
           </p>
@@ -145,6 +146,12 @@ export default function HomePage() {
               <Search size={26} />
             </span>
             <span className="text-sm">Find by email</span>
+          </Link>
+          <Link href="/crypto" className="flex flex-col items-center gap-2">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-pale text-navy">
+              <Coins size={26} />
+            </span>
+            <span className="text-sm">Crypto</span>
           </Link>
         </div>
 

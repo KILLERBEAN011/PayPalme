@@ -5,6 +5,10 @@ import {
   getTopUpValidationError,
   MAX_WALLET_BALANCE,
 } from "../lib/wallet-top-up";
+import {
+  cryptoAddressSchema,
+  cryptoDepositApprovalSchema,
+} from "../lib/crypto-deposits";
 import { AuthRequest, requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -178,5 +182,236 @@ router.patch("/users/:userId/hold", async (req: AuthRequest, res) => {
   });
   return res.json(user);
 });
+
+router.get("/crypto/addresses", async (_req, res) => {
+  const addresses = await prisma.cryptoDepositAddress.findMany({
+    orderBy: [{ asset: "asc" }, { network: "asc" }],
+  });
+  return res.json(addresses);
+});
+
+router.post("/crypto/addresses", async (req, res) => {
+  const parsed = cryptoAddressSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Enter a valid asset, network, and address" });
+  }
+
+  try {
+    const address = await prisma.cryptoDepositAddress.create({
+      data: parsed.data,
+    });
+    return res.status(201).json(address);
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2002"
+    ) {
+      return res.status(409).json({
+        error: "An address is already configured for this asset and network",
+      });
+    }
+    throw error;
+  }
+});
+
+router.patch("/crypto/addresses/:addressId", async (req, res) => {
+  const addressId = req.params.addressId;
+  if (typeof addressId !== "string") {
+    return res.status(400).json({ error: "Invalid deposit address identifier" });
+  }
+  const parsed = cryptoAddressSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Enter a valid asset, network, and address" });
+  }
+
+  try {
+    const address = await prisma.cryptoDepositAddress.update({
+      where: { id: addressId },
+      data: parsed.data,
+    });
+    return res.json(address);
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2002"
+    ) {
+      return res.status(409).json({
+        error: "An address is already configured for this asset and network",
+      });
+    }
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2025"
+    ) {
+      return res.status(404).json({ error: "Deposit address not found" });
+    }
+    throw error;
+  }
+});
+
+router.get("/crypto/deposits", async (_req, res) => {
+  const deposits = await prisma.cryptoDeposit.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          wallet: { select: { currency: true } },
+        },
+      },
+    },
+  });
+  return res.json(deposits);
+});
+
+router.patch(
+  "/crypto/deposits/:depositId/reject",
+  async (req: AuthRequest, res) => {
+    if (!req.userId) return res.status(401).json({ error: "Not authenticated" });
+    const depositId = req.params.depositId;
+    if (typeof depositId !== "string") {
+      return res.status(400).json({ error: "Invalid deposit request identifier" });
+    }
+    const result = await prisma.cryptoDeposit.updateMany({
+      where: { id: depositId, status: "PENDING" },
+      data: {
+        status: "REJECTED",
+        reviewedAt: new Date(),
+        reviewedById: req.userId,
+      },
+    });
+    if (result.count !== 1) {
+      return res.status(409).json({
+        error: "Deposit request was not found or has already been reviewed",
+      });
+    }
+    return res.json({ id: depositId, status: "REJECTED" });
+  },
+);
+
+router.patch(
+  "/crypto/deposits/:depositId/confirm",
+  async (req: AuthRequest, res) => {
+    if (!req.userId) return res.status(401).json({ error: "Not authenticated" });
+    const depositId = req.params.depositId;
+    if (typeof depositId !== "string") {
+      return res.status(400).json({ error: "Invalid deposit request identifier" });
+    }
+    const parsed = cryptoDepositApprovalSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Enter a valid credited amount" });
+    }
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const deposit = await tx.cryptoDeposit.findUnique({
+          where: { id: depositId },
+          select: {
+            id: true,
+            userId: true,
+            asset: true,
+            network: true,
+            amount: true,
+            status: true,
+            user: {
+              select: {
+                wallet: { select: { balance: true, currency: true } },
+              },
+            },
+          },
+        });
+        if (!deposit) {
+          throw new AdminActionError("Deposit request not found", 404);
+        }
+        if (deposit.status !== "PENDING") {
+          throw new AdminActionError(
+            "Deposit request has already been reviewed",
+            409,
+          );
+        }
+        const wallet = deposit.user.wallet;
+        if (!wallet) {
+          throw new AdminActionError("User wallet not found", 404);
+        }
+
+        const { creditAmount } = parsed.data;
+        if (wallet.balance > MAX_WALLET_BALANCE - creditAmount) {
+          throw new AdminActionError(
+            "This credit would exceed the user's maximum wallet balance",
+            409,
+          );
+        }
+
+        const review = await tx.cryptoDeposit.updateMany({
+          where: { id: deposit.id, status: "PENDING" },
+          data: {
+            status: "CONFIRMED",
+            creditedAmount: creditAmount,
+            creditedCurrency: wallet.currency,
+            reviewedAt: new Date(),
+            reviewedById: req.userId,
+          },
+        });
+        if (review.count !== 1) {
+          throw new AdminActionError(
+            "Deposit request has already been reviewed",
+            409,
+          );
+        }
+
+        const credit = await tx.wallet.updateMany({
+          where: {
+            userId: deposit.userId,
+            currency: wallet.currency,
+            balance: { lte: MAX_WALLET_BALANCE - creditAmount },
+          },
+          data: { balance: { increment: creditAmount } },
+        });
+        if (credit.count !== 1) {
+          throw new AdminActionError(
+            "User wallet changed; refresh and review the balance",
+            409,
+          );
+        }
+
+        const transaction = await tx.transaction.create({
+          data: {
+            senderId: deposit.userId,
+            receiverId: deposit.userId,
+            amount: creditAmount,
+            currency: wallet.currency,
+            type: "CRYPTO_DEPOSIT",
+            note: `Crypto deposit: ${deposit.amount} ${deposit.asset} on ${deposit.network}`,
+          },
+          select: { id: true },
+        });
+
+        return {
+          id: deposit.id,
+          transactionId: transaction.id,
+          status: "CONFIRMED",
+          creditedAmount: creditAmount,
+          creditedCurrency: wallet.currency,
+        };
+      }, { timeout: 15_000 });
+
+      return res.json(result);
+    } catch (error) {
+      if (error instanceof AdminActionError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      throw error;
+    }
+  },
+);
 
 export default router;

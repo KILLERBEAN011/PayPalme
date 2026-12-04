@@ -36,5 +36,14 @@ Admins can also add a chosen amount of demo balance to their own wallet from
 the admin controls. Each top-up is recorded in transaction history. Top-ups
 are demo ledger entries and do not represent real money.
 
+Admins can configure public crypto receiving addresses by asset and network.
+Users can submit the amount and transaction ID for a deposit request, which
+remains pending for manual review. These addresses can receive real,
+irreversible transfers; never enter wallet seed phrases or private keys. Admins
+must verify each transaction independently on the correct network and manually
+enter the account-currency amount to credit. The app does not verify on-chain
+payments or calculate exchange rates. Confirmed credits are recorded in the
+wallet and transaction history.
+
 The client also needs `NEXT_PUBLIC_API_URL=http://localhost:5000` in its
 environment (see `client/.env.example`).
